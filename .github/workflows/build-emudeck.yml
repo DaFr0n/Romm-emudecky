@@ -43,7 +43,8 @@ jobs:
           for required in \
             main.py plugin.json package.json \
             dist/index.js py_modules/bootstrap.py \
-            bin/rom-launcher bios_registry.json; do
+            bin/rom-launcher bios_registry.json \
+            emudeck_es_systems.xml emudeck_es_find_rules.xml; do
             unzip -l "$ZIP" | grep -qF "$required" || {
               echo "Missing required file: $required"
               exit 1
