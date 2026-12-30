@@ -130,7 +130,7 @@ describe("syncManager — group-aware emit: one Steam shortcut per game (ADR-002
     };
   }
 
-  it("reuses the existing shortcut for a rebind entry and fetches the representative's artwork", async () => {
+  it("reuses the existing shortcut for a rebind entry and leaves its portrait to the backend", async () => {
     // The backend collapsed a rebinding group to ONE entry keyed to the vanished
     // bound sibling's rom_id (already in Steam as appId 5000), naming the
     // representative in bind_rom_id. The frontend reuses that shortcut.
@@ -159,12 +159,33 @@ describe("syncManager — group-aware emit: one Steam shortcut per game (ADR-002
     expect(setLaunchOptionsConfirmed).toHaveBeenCalledWith(5000, jpCmd);
     expect(addShortcut).not.toHaveBeenCalled();
     expect(vi.mocked(backend.reportUnitResults)).toHaveBeenCalledWith({ "1": 5000 }, "run-rebind", 1);
-    // Artwork follows the BINDING target (representative rom 2), NOT the vanished
-    // sibling (rom 1) the shortcut is keyed to — covers can be edition-specific.
-    expect(vi.mocked(backend.getArtworkBase64)).toHaveBeenCalledWith(2);
-    expect(vi.mocked(backend.getArtworkBase64)).not.toHaveBeenCalledWith(1);
-    // And the fetched art was applied to the reused shortcut's appId.
-    expect(SteamClient.Apps.SetCustomArtworkForApp).toHaveBeenCalledWith(5000, "ZGF0YQ==", "png", 0);
+    // An existing shortcut may carry a portrait the user picked: never overwrite
+    // it through Steam. The backend publishes the representative's cover.
+    expect(vi.mocked(backend.getArtworkBase64)).not.toHaveBeenCalled();
+    expect(SteamClient.Apps.SetCustomArtworkForApp).not.toHaveBeenCalled();
+  });
+
+  it("sends a cover through Steam for a new shortcut only, not for one that already exists", async () => {
+    getExistingRomMShortcuts.mockResolvedValue(new Map<number, number>([[1, 5000]]));
+    addShortcut.mockResolvedValue(6000);
+    vi.mocked(backend.getArtworkBase64).mockClear();
+    vi.mocked(backend.getArtworkBase64).mockResolvedValue({ base64: "ZGF0YQ==" });
+
+    initUnitSyncManager();
+    await act(async () => {
+      emitDeckyEvent<[SyncApplyUnitData]>("sync_apply_unit", {
+        run_id: "run-favorites",
+        unit_type: "collection",
+        unit_id: "5",
+        unit_name: "Favorites",
+        unit_index: 0,
+        total_units: 1,
+        shortcuts: [groupItem({ rom_id: 1, name: "Has custom art" }), groupItem({ rom_id: 2, name: "New" })],
+      });
+      await flush(250);
+    });
+
+    expect(vi.mocked(SteamClient.Apps.SetCustomArtworkForApp).mock.calls).toEqual([[6000, "ZGF0YQ==", "png", 0]]);
   });
 
   it("creates exactly one shortcut per group — a collapsed multi-version game never fans out", async () => {

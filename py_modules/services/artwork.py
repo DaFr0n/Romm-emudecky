@@ -234,7 +234,9 @@ class ArtworkService:
 
     # ── Artwork finalisation ───────────────────────────────────────────────
 
-    def finalize_cover_path(self, grid: str | None, cover_path: str, app_id: int, rom_id_str: str) -> str:
+    def finalize_cover_path(
+        self, grid: str | None, cover_path: str, app_id: int, rom_id_str: str, *, replace_custom: bool = False
+    ) -> str:
         """Publish the per-ROM cache cover onto the grid as ``{app_id}p.png``.
 
         Copies (never renames) the cache cover so the per-ROM cache file
@@ -243,6 +245,10 @@ class ArtworkService:
         persisted ``roms.cover_path``). A legacy row whose ``cover_path`` is
         already the grid file, or a missing staged file, degrades to the grid
         path so callers still resolve an on-disk cover.
+
+        A portrait the user chose (SteamGridDB, Steam's own picker) is kept
+        unless *replace_custom* is set, which only the explicit artwork refresh
+        does.
         """
         if not grid or not cover_path:
             return cover_path
@@ -256,21 +262,33 @@ class ArtworkService:
             # be replaced when switching ROM versions.
             snapshot = os.path.join(self._cover_cache_dir, f"published_{app_id}p.png")
             try:
-                if self._cover_art_file_store.exists(final_path):
-                    if not self._cover_art_file_store.exists(snapshot):
-                        # Upgrade-safe: ownership of an existing cover is unknown.
-                        self._logger.info("Preserving existing portrait for app %s (no ownership snapshot)", app_id)
-                        return cover_path
-                    current = self._cover_art_file_store.read_bytes(final_path)
-                    previous = self._cover_art_file_store.read_bytes(snapshot)
-                    if current != previous:
-                        self._logger.info("Preserving custom Steam portrait for app %s", app_id)
-                        return cover_path
+                if not replace_custom and self._has_custom_portrait(grid, app_id, cover_path, snapshot):
+                    self._logger.info(f"Preserving custom Steam portrait for app {app_id}")
+                    return cover_path
                 self._copy_atomic(cover_path, final_path)
                 self._copy_atomic(cover_path, snapshot)
             except OSError as e:
                 self._logger.warning(f"Failed to publish artwork for rom {rom_id_str}: {e}")
         return cover_path
+
+    def _has_custom_portrait(self, grid: str, app_id: int, cover_path: str, snapshot: str) -> bool:
+        """Whether the grid holds a portrait this plugin didn't publish.
+
+        Ours is one with the bytes of *cover_path* (the sync hands a new
+        shortcut's cover to Steam, which writes the grid file before this runs)
+        or of the *snapshot* taken at the last publish. Anything else, a cover
+        from before snapshots existed included, counts as the user's.
+        """
+        store = self._cover_art_file_store
+        final_path = os.path.join(grid, final_filename(app_id))
+        if not store.exists(final_path):
+            # Steam keeps a portrait picked as another image type under that extension.
+            stem = os.path.splitext(final_path)[0]
+            return any(store.exists(f"{stem}.{ext}") for ext in ("jpg", "jpeg", "webp"))
+        current = store.read_bytes(final_path)
+        if current == store.read_bytes(cover_path):
+            return False
+        return not store.exists(snapshot) or current != store.read_bytes(snapshot)
 
     # ── Artwork removal ────────────────────────────────────────────────────
 
@@ -461,7 +479,7 @@ class ArtworkService:
                 "message": str(e),
             }
 
-        self.finalize_cover_path(grid, cache_path, app_id, str(rom_id))
+        self.finalize_cover_path(grid, cache_path, app_id, str(rom_id), replace_custom=True)
         await self._loop.run_in_executor(None, self._persist_cover_path, rom_id, cache_path)
 
         return {

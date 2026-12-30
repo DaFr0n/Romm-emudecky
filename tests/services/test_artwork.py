@@ -383,6 +383,39 @@ class TestFinalizeCoverPath:
         artwork_service.finalize_cover_path(grid, cache, 100001, "1")
         assert file_store.files[final] == b"steamgriddb"
 
+    def test_cover_steam_wrote_for_a_new_shortcut_stays_ours(
+        self, artwork_service, file_store, cover_cache_dir, tmp_path
+    ):
+        """The sync hands a new shortcut's cover to Steam first; a later RomM cover must still replace it."""
+        grid = str(tmp_path / "grid")
+        cache = _cache(cover_cache_dir, 1)
+        final = os.path.join(grid, "100001p.png")
+        file_store.files[cache] = b"v1"
+        file_store.files[final] = b"v1"
+        artwork_service.finalize_cover_path(grid, cache, 100001, "1")
+        file_store.files[cache] = b"v2"
+        artwork_service.finalize_cover_path(grid, cache, 100001, "1")
+        assert file_store.files[final] == b"v2"
+
+    def test_preserves_custom_portrait_of_another_image_type(
+        self, artwork_service, file_store, cover_cache_dir, tmp_path
+    ):
+        grid = str(tmp_path / "grid")
+        cache = _cache(cover_cache_dir, 1)
+        file_store.files[cache] = b"romm"
+        file_store.files[os.path.join(grid, "100001p.jpg")] = b"custom"
+        artwork_service.finalize_cover_path(grid, cache, 100001, "1")
+        assert os.path.join(grid, "100001p.png") not in file_store.files
+
+    def test_explicit_refresh_replaces_a_custom_portrait(self, artwork_service, file_store, cover_cache_dir, tmp_path):
+        grid = str(tmp_path / "grid")
+        cache = _cache(cover_cache_dir, 1)
+        final = os.path.join(grid, "100001p.png")
+        file_store.files[cache] = b"romm"
+        file_store.files[final] = b"custom"
+        artwork_service.finalize_cover_path(grid, cache, 100001, "1", replace_custom=True)
+        assert file_store.files[final] == b"romm"
+
     def test_allows_managed_version_switch(self, artwork_service, file_store, cover_cache_dir, tmp_path):
         grid = str(tmp_path / "grid")
         cache_a = _cache(cover_cache_dir, 1)

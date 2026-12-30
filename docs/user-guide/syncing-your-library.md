@@ -30,6 +30,9 @@ You can tap **Cancel Sync** to stop mid-sync. Games already added will remain. A
 collections — stale-collection cleanup only runs after a sync finishes in full, so cancelling can never wipe the
 collections for platforms the run did not reach.
 
+If RomM can't list your platforms, or the collections you sync, the sync stops with an error and removes nothing. Run it
+again once the server responds.
+
 ## Multiple versions of a game
 
 When your RomM library holds several dumps of the same game — region variants like `(USA)` / `(Europe)` / `(Japan)`,
@@ -119,7 +122,8 @@ Each synced game gets up to five types of artwork:
 | Wide Grid             | SteamGridDB | Recent games shelf, list view   |
 | Icon                  | SteamGridDB | Taskbar, small UI elements      |
 
-Cover art is always applied from RomM. The other four types require a
+A new shortcut gets its cover from RomM. If you then pick another portrait, for example from SteamGridDB, later syncs
+keep it; only **Refresh Artwork** on the game's page replaces it with RomM's cover. The other four types require a
 [SteamGridDB API key](configuration.md#steamgriddb-api-key). Games without a SteamGridDB match will show Steam's default
 placeholders for those slots.
 
